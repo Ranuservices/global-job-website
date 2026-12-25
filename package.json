@@ -1,0 +1,12 @@
+{
+  "name": "global-job-account",
+  "description": "GLOBAL JOB account system (Vercel + private Blob storage)",
+  "scripts": {
+    "test": "GJ_LOCAL_DB=1 GLOBAL_JOB_ADMIN_USERNAME=testadmin node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  },
+  "private": true,
+  "type": "module"
+}
