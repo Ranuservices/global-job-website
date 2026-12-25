@@ -151,6 +151,32 @@ async function userByUsername(lower) {
   const idx = await readRecord(usernameIndex(lower));
   return idx ? readRecord(userPath(idx.id)) : null;
 }
+async function userByEmail(lower) {
+  const idx = await readRecord(emailIndex(lower));
+  return idx ? readRecord(userPath(idx.id)) : null;
+}
+// Resolve a login identifier (username OR email, any case). Falls back to
+// scanning user records if an index object is missing/corrupt (e.g. a
+// registration interrupted halfway), then repairs the indexes.
+async function userByIdentifier(raw) {
+  const identifier = String(raw || "").trim().toLowerCase();
+  if (!identifier) return null;
+  const byIndex = identifier.includes("@")
+    ? await userByEmail(identifier)
+    : await userByUsername(identifier);
+  if (byIndex) return byIndex;
+  const users = await listRecords("users/");
+  const found = users.find((u) => u.username_lower === identifier ||
+    u.email_lower === identifier);
+  if (found) {
+    try {
+      await writeRecord(usernameIndex(found.username_lower),
+        { id: found.id });
+      await writeRecord(emailIndex(found.email_lower), { id: found.id });
+    } catch { /* repair is best-effort; login still proceeds */ }
+  }
+  return found || null;
+}
 async function createSession(userId) {
   const token = crypto.randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
@@ -203,10 +229,17 @@ async function handleRegister(b) {
   const email = String(b.email).trim();
   const usernameLower = username.toLowerCase();
   const emailLower = email.toLowerCase();
-  if (await readRecord(usernameIndex(usernameLower)))
-    return err("This username is already taken. Please choose another.", 409);
-  if (await readRecord(emailIndex(emailLower)))
-    return err("An account with this email already exists. Please log in.", 409);
+  // An index whose user record is missing is an orphan from an interrupted
+  // registration; it must not block the owner forever, so it can be
+  // reclaimed below. A live account still blocks duplicates.
+  const usernameOwner = await userByUsername(usernameLower);
+  if (usernameOwner)
+    return err("This username is already registered. Please log in with " +
+      "your username or email, or use Forgot Password.", 409);
+  const emailOwner = await userByEmail(emailLower);
+  if (emailOwner)
+    return err("An account with this email already exists. Please log in " +
+      "with your username or email, or use Forgot Password.", 409);
   const id = crypto.randomUUID();
   const { hash, salt, iterations } = hashPassword(String(b.password), null);
   const row = {
@@ -220,16 +253,14 @@ async function handleRegister(b) {
     photo_data: null, is_admin: 0, created_at: nowIso(), updated_at: nowIso(),
   };
   try {
-    await writeRecord(usernameIndex(usernameLower), { id }, { overwrite: false });
-    try {
-      await writeRecord(emailIndex(emailLower), { id }, { overwrite: false });
-    } catch (e) {
-      await deleteRecords([usernameIndex(usernameLower)]);
-      throw e;
-    }
+    // User record first: if anything is interrupted afterwards, login can
+    // still find the account by scanning and repair the indexes.
     await writeRecord(userPath(id), row);
+    await writeRecord(usernameIndex(usernameLower), { id });
+    await writeRecord(emailIndex(emailLower), { id });
   } catch {
-    return err("This username or email is already registered.", 409);
+    await deleteRecords([userPath(id)]).catch(() => {});
+    return err("Registration could not be completed. Please try again.", 500);
   }
   const token = await createSession(id);
   return { status: 201, cookie: sessionCookie(token),
@@ -237,14 +268,124 @@ async function handleRegister(b) {
 }
 
 async function handleLogin(b) {
-  const username = String(b.username || "").trim().toLowerCase();
-  const row = username ? await userByUsername(username) : null;
+  // Accept username OR email (older clients send "username").
+  const identifier = b.identifier ?? b.username ?? b.email ?? "";
+  const row = await userByIdentifier(identifier);
   const ok = row && verifyPassword(String(b.password || ""),
     row.password_salt, row.password_hash, row.password_iterations);
-  if (!ok) return err("Invalid username or password.", 401);
+  if (!ok)
+    return err("Invalid username/email or password. Please check and " +
+      "try again, or use Forgot Password.", 401);
   const token = await createSession(row.id);
   return { status: 200, cookie: sessionCookie(token),
     body: { user: publicUser(row) } };
+}
+
+// ---------- forgot password (email OTP) ----------
+// Email delivery needs one free provider credential in Vercel env vars:
+//   Resend: RESEND_API_KEY + GLOBAL_JOB_MAIL_FROM (verified sender), or
+//   Brevo:  BREVO_API_KEY + GLOBAL_JOB_MAIL_FROM (verified sender).
+// Without one, the API honestly reports that reset email is not set up.
+function mailConfig() {
+  const from = String(process.env.GLOBAL_JOB_MAIL_FROM || "").trim();
+  if (process.env.RESEND_API_KEY && from)
+    return { provider: "resend", key: process.env.RESEND_API_KEY, from };
+  if (process.env.BREVO_API_KEY && from)
+    return { provider: "brevo", key: process.env.BREVO_API_KEY, from };
+  return null;
+}
+async function sendOtpEmail(to, otp) {
+  const cfg = mailConfig();
+  if (!cfg) return false;
+  const subject = "GLOBAL JOB password reset code";
+  const text = `Your GLOBAL JOB password reset code is ${otp}. ` +
+    "It is valid for 10 minutes. If you did not ask for this, ignore " +
+    "this email. Never share this code with anyone.";
+  let res;
+  if (cfg.provider === "resend") {
+    res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.key}`,
+        "Content-Type": "application/json" },
+      body: JSON.stringify({ from: cfg.from, to: [to], subject, text }),
+    });
+  } else {
+    res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": cfg.key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: { email: cfg.from, name: "GLOBAL JOB" },
+        to: [{ email: to }], subject, textContent: text }),
+    });
+  }
+  return res.ok;
+}
+const resetPath = (userId) => `resets/${userId}.json`;
+const otpHash = (userId, otp) =>
+  crypto.createHash("sha256").update(`${userId}:${otp}`).digest("hex");
+
+async function handleForgotPassword(b) {
+  const email = String(b.email || "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email))
+    return err("Please enter your registered email address.");
+  if (!mailConfig())
+    return err("Password reset email is not set up yet. Please contact " +
+      "the admin through Contact Support.", 503);
+  const row = await userByIdentifier(email);
+  // Generic response either way, so accounts cannot be probed.
+  const generic = { status: 200, body: { ok: true, message:
+    "If an account exists with this email, a 6-digit code has been sent. " +
+    "Please check your inbox and spam folder." } };
+  if (!row) return generic;
+  const existing = await readRecord(resetPath(row.id));
+  if (existing && Date.now() - Date.parse(existing.created_at) < 60000)
+    return generic; // one code per minute
+  const otp = String(crypto.randomInt(100000, 1000000));
+  await writeRecord(resetPath(row.id), {
+    otp_hash: otpHash(row.id, otp), attempts: 0,
+    expires_at: new Date(Date.now() + 10 * 60000).toISOString(),
+    created_at: nowIso(),
+  });
+  const sent = await sendOtpEmail(row.email, otp).catch(() => false);
+  if (!sent) {
+    await deleteRecords([resetPath(row.id)]);
+    return err("The reset email could not be sent. Please try again " +
+      "later or contact the admin.", 502);
+  }
+  return generic;
+}
+
+async function handleResetPassword(b) {
+  const email = String(b.email || "").trim().toLowerCase();
+  const otp = String(b.otp || "").trim();
+  if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(otp))
+    return err("Please enter your email and the 6-digit code.");
+  if (String(b.new_password || "").length < 8)
+    return err("New password must be at least 8 characters.");
+  if (b.new_password !== b.confirm_password)
+    return err("Passwords do not match.");
+  const row = await userByIdentifier(email);
+  const reset = row ? await readRecord(resetPath(row.id)) : null;
+  const invalid = () => err("Invalid or expired code. Please request " +
+    "a new code from Forgot Password.", 401);
+  if (!row || !reset || reset.expires_at <= nowIso() ||
+      reset.attempts >= 5) return invalid();
+  const a = Buffer.from(otpHash(row.id, otp));
+  const expected = Buffer.from(String(reset.otp_hash || ""));
+  if (a.length !== expected.length || !crypto.timingSafeEqual(a, expected)) {
+    await writeRecord(resetPath(row.id),
+      { ...reset, attempts: reset.attempts + 1 });
+    return invalid();
+  }
+  const { hash, salt, iterations } =
+    hashPassword(String(b.new_password), null);
+  await writeRecord(userPath(row.id), { ...row, password_hash: hash,
+    password_salt: salt, password_iterations: iterations,
+    updated_at: nowIso() });
+  await deleteRecords([resetPath(row.id)]);
+  await deleteUserSessions(row.id);
+  return { status: 200, body: { ok: true, message:
+    "Password changed successfully. Please log in with your new password." } };
 }
 
 async function handleLogout(req) {
@@ -384,7 +525,7 @@ async function handleDeleteMe(me, b) {
     ...pays.filter((p) => p.user_id === me.id)
       .map((p) => `payments/${p.id}.json`),
     usernameIndex(me.username_lower), emailIndex(me.email_lower),
-    userPath(me.id),
+    resetPath(me.id), userPath(me.id),
   ]);
   return { status: 200, cookie: clearCookie, body: { ok: true } };
 }
@@ -394,6 +535,10 @@ async function route(req, path, b) {
   const method = req.method;
   if (path === "/api/register" && method === "POST") return handleRegister(b);
   if (path === "/api/login" && method === "POST") return handleLogin(b);
+  if (path === "/api/forgot-password" && method === "POST")
+    return handleForgotPassword(b);
+  if (path === "/api/reset-password" && method === "POST")
+    return handleResetPassword(b);
   if (path === "/api/logout" && method === "POST") return handleLogout(req);
   if (path === "/api/contact" && method === "POST") return handleContact(b);
   const me = await currentUser(req);

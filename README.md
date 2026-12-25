@@ -36,7 +36,7 @@ Footer: © 2024–2027 GLOBAL JOB. All Rights Reserved.
   text files + logo/banner1/banner2 inline, then production with those
   three as SHA references plus banner3/banner4 inline. Text files are
   sent with blank lines/indentation stripped.
-- Local tests: npm test (in-memory store, GJ_LOCAL_DB=1) — 3/3 pass,
+- Local tests: npm test (in-memory store, GJ_LOCAL_DB=1) — 4/4 pass,
   including contact message stored + admin-only visibility.
 - 2026-12-25 fix: no Admin entry in header corner for anyone; Admin Panel
   link lives inside the account (⋮) menu and renders only for the admin
@@ -45,3 +45,15 @@ Footer: © 2024–2027 GLOBAL JOB. All Rights Reserved.
   full-width card buttons, 16px inputs, no horizontal overflow).
 
 Note: logo.webp, banner1-4.webp and india-upi-qr.webp image assets are served on the live site but are not included in this repository snapshot (binary files). Add them under public/ when redeploying from source.
+
+- 2026-12-25 login fix: login accepts username OR email (any case, spaces
+  trimmed); duplicate registration message points to Log In / Forgot
+  Password; orphan username/email indexes from an interrupted registration
+  no longer block the owner, and login repairs missing indexes by scanning
+  user records. Forgot Password OTP flow added (6-digit code, hashed at
+  rest, 10-minute expiry, 5 attempts, 1 code/minute, sessions invalidated
+  on reset). Email sending needs ONE free provider credential in Vercel
+  env vars: BREVO_API_KEY + GLOBAL_JOB_MAIL_FROM (verified sender email,
+  recommended, works without an own domain) OR RESEND_API_KEY +
+  GLOBAL_JOB_MAIL_FROM (verified domain sender). Until set, the API
+  honestly returns "Password reset email is not set up yet" (503).

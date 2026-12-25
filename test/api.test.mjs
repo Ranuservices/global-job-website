@@ -57,10 +57,14 @@ test("full flow: register, duplicate, apply, payment, profile, logout/login, del
   const wrong = await call("POST", "/api/login",
     { username: "testuser1", password: "wrongpassword" });
   assert.equal(wrong.status, 401);
-  assert.equal(wrong.json.error, "Invalid username or password.");
+  assert.match(wrong.json.error, /Invalid username\/email or password/);
   const ghost = await call("POST", "/api/login",
     { username: "nosuchuser", password: "wrongpassword" });
   assert.equal(ghost.json.error, wrong.json.error);
+  const byEmail = await call("POST", "/api/login",
+    { identifier: "  T1NEW@EXAMPLE.COM ", password: "password123" });
+  assert.equal(byEmail.status, 200);
+  await call("POST", "/api/logout", {}, byEmail.cookie);
   const login = await call("POST", "/api/login",
     { username: "testuser1", password: "password123" });
   assert.equal(login.status, 200);
@@ -110,4 +114,47 @@ test("contact message stored and visible to admin only", async () => {
     { username: "testuser2", password: "password123" });
   const denied = await call("GET", "/api/admin/contacts", null, u.cookie);
   assert.equal(denied.status, 403);
+});
+
+test("forgot password OTP flow with mocked Resend", async () => {
+  const noMail = await call("POST", "/api/forgot-password",
+    { email: "t2@example.com" });
+  assert.equal(noMail.status, 503);
+  let sentBody = null;
+  const realFetch = globalThis.fetch;
+  process.env.RESEND_API_KEY = "test-key";
+  process.env.GLOBAL_JOB_MAIL_FROM = "GLOBAL JOB <noreply@example.com>";
+  globalThis.fetch = async (url, opts) => {
+    sentBody = JSON.parse(opts.body);
+    return { ok: true };
+  };
+  try {
+    const req = await call("POST", "/api/forgot-password",
+      { email: "T2@example.com" });
+    assert.equal(req.status, 200);
+    assert.deepEqual(sentBody.to, ["t2@example.com"]);
+    const otp = sentBody.text.match(/\b(\d{6})\b/)[1];
+    const bad = await call("POST", "/api/reset-password", {
+      email: "t2@example.com", otp: "000000",
+      new_password: "newpassword123", confirm_password: "newpassword123" });
+    assert.equal(bad.status, otp === "000000" ? 200 : 401);
+    if (bad.status !== 200) {
+      const ok = await call("POST", "/api/reset-password", {
+        email: "t2@example.com", otp,
+        new_password: "newpassword123",
+        confirm_password: "newpassword123" });
+      assert.equal(ok.status, 200);
+    }
+    const login = await call("POST", "/api/login",
+      { identifier: "testuser2", password: "newpassword123" });
+    assert.equal(login.status, 200);
+    const reuse = await call("POST", "/api/reset-password", {
+      email: "t2@example.com", otp,
+      new_password: "anotherpass123", confirm_password: "anotherpass123" });
+    assert.equal(reuse.status, 401);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.GLOBAL_JOB_MAIL_FROM;
+  }
 });

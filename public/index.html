@@ -200,7 +200,7 @@ function renderNav(){
 function go(v,arg){view=v;window.scrollTo(0,0);renderNav();
   if(v==="home")vHome();else if(v==="jobs")vJobs(arg);else if(v==="detail")vDetail(arg);else if(v==="how")vHow();else if(v==="faq")vFaq();else if(v==="create")vCreate();
   else if(v==="india")vRegion("india");else if(v==="international")vRegion("international");else if(v==="payment")vPayment();else if(v==="contact")vContact();else if(v==="policy")vPolicy(arg);
-  else if(v==="login")vLogin();else if(v==="apply")vApply(arg);
+  else if(v==="login")vLogin();else if(v==="forgot")vForgot();else if(v==="apply")vApply(arg);
   else if(v==="profile")vProfile();else if(v==="admin")vAdmin();}
 function goProfile(tab){profileTab=tab;go("profile")}
 async function doLogout(){try{await api("/api/logout",{method:"POST",body:"{}"})}catch(e){}me=null;toast("You have been logged out.");go("home")}
@@ -393,17 +393,43 @@ function vCreate(){
 }
 function vLogin(){
   $("app").innerHTML='<div class="wrap"><div class="form-card"><h1>Log In</h1>'
-  +'<p class="sub">Log in with your GLOBAL JOB username and password.</p>'
-  +'<form id="f"><label>Username</label><input name="username" required autocomplete="username">'
+  +'<p class="sub">Log in with your GLOBAL JOB username or email and password.</p>'
+  +'<form id="f"><label>Username or Email</label><input name="identifier" required autocomplete="username" placeholder="e.g. rahul123 or you@gmail.com">'
   +'<label>Password</label><input name="password" type="password" required autocomplete="current-password">'
   +'<div class="err" id="err"></div><button class="btn" style="width:100%" id="submitBtn">Log In</button></form>'
+  +'<p style="text-align:center"><a href="#" onclick="go(\'forgot\');return false">Forgot Password?</a></p>'
   +'<p style="text-align:center">New here? <a href="#" onclick="go(\'create\');return false">Create Your Account</a></p>'
-  +'<div class="note">Biometric unlock (fingerprint or face) is a feature of your own device. This website never asks for or stores fingerprint or face data; please log in with your password. If you forget your password, contact the admin for a reset.</div>'
+  +'<div class="note">Biometric unlock (fingerprint or face) is a feature of your own device. This website never asks for or stores fingerprint or face data; please log in with your password.</div>'
   +'</div></div>';
   $("f").onsubmit=async function(e){e.preventDefault();$("submitBtn").disabled=true;
     try{var d=await api("/api/login",{method:"POST",body:JSON.stringify(formData(e.target))});
       me=d.user;toast("Welcome back, "+me.full_name);go("profile");
     }catch(err){showErr("err",err.message);$("submitBtn").disabled=false}};
+}
+function vForgot(){
+  $("app").innerHTML='<div class="wrap"><div class="form-card"><h1>Forgot Password</h1>'
+  +'<p class="sub">Enter your registered email address. We will send a 6-digit code to your email.</p>'
+  +'<form id="f1"><label>Registered Email Address</label><input name="email" type="email" required autocomplete="email" placeholder="you@gmail.com">'
+  +'<div class="err" id="err"></div><div class="okmsg" id="ok"></div>'
+  +'<button class="btn" style="width:100%" id="sendBtn">Send Code to My Email</button></form>'
+  +'<form id="f2" style="display:none;margin-top:18px"><label>6-Digit Code from Email</label><input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="123456">'
+  +'<label>New Password</label><input name="new_password" type="password" required minlength="8" autocomplete="new-password">'
+  +'<label>Confirm New Password</label><input name="confirm_password" type="password" required minlength="8" autocomplete="new-password">'
+  +'<div class="err" id="err2"></div>'
+  +'<button class="btn" style="width:100%" id="resetBtn">Set New Password</button></form>'
+  +'<p style="text-align:center">Remember your password? <a href="#" onclick="go(\'login\');return false">Log In</a></p>'
+  +'<div class="note">Never share your code with anyone. GLOBAL JOB support never asks for your password or code.</div>'
+  +'</div></div>';
+  $("f1").onsubmit=async function(e){e.preventDefault();$("sendBtn").disabled=true;
+    try{var d=await api("/api/forgot-password",{method:"POST",body:JSON.stringify(formData(e.target))});
+      var ok=$("ok");ok.textContent=d.message||"Code sent. Please check your email.";ok.style.display="block";
+      $("f2").style.display="block";
+    }catch(err){showErr("err",err.message)}finally{$("sendBtn").disabled=false}};
+  $("f2").onsubmit=async function(e){e.preventDefault();$("resetBtn").disabled=true;
+    var body=formData(e.target);body.email=$("f1").email.value;
+    try{var d=await api("/api/reset-password",{method:"POST",body:JSON.stringify(body)});
+      toast(d.message||"Password changed successfully.");go("login");
+    }catch(err){showErr("err2",err.message);$("resetBtn").disabled=false}};
 }
 function vApply(preselected){
   if(!me){toast("Please create your account first.");go("create");return}
