@@ -64,6 +64,8 @@ footer img{width:64px;height:64px;border-radius:14px}
 .chips{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0}.chip{background:#fff;border:1.5px solid var(--navy);color:var(--navy);border-radius:999px;padding:9px 17px;font-weight:700;cursor:pointer}
 .policy{max-width:820px;margin:0 auto}.policy h3{color:var(--navy);margin:24px 0 6px}.policy p,.policy li{color:var(--muted);line-height:1.65}
 .qrbox{border:2.5px dashed var(--gold);border-radius:16px;padding:30px 16px;text-align:center;color:var(--muted);background:#fffdf4;margin:14px 0;font-weight:600}
+.qrimg{width:100%;max-width:320px;display:block;margin:14px auto;border-radius:16px;border:1.5px solid var(--line);box-shadow:0 10px 28px rgba(10,31,68,.16)}
+.upiid{word-break:break-all;background:#eef3ff;border-radius:12px;padding:12px;font-weight:700;color:var(--navy);text-align:center;margin:10px 0}
 .fee{font-size:34px;font-weight:800;color:var(--navy)}
 .detail-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:22px;align-items:start}@media(max-width:820px){.detail-grid{grid-template-columns:1fr}}
 .kv{width:100%}.kv td{padding:10px 6px}.kv td:first-child{font-weight:700;color:var(--navy);width:42%}
@@ -232,13 +234,13 @@ function stepsHtml(){
   return '<div class="steps">'
   +'<div class="step"><b>1</b><h3>Create Your Account</h3><p>Register with your name, email and phone number.</p></div>'
   +'<div class="step"><b>2</b><h3>Application Form</h3><p>Choose a job category and submit your application.</p></div>'
-  +'<div class="step"><b>3</b><h3>Payment</h3><p>India \u20B9500. United States $1.13. Official QR code to be added by the owner.</p></div>'
+  +'<div class="step"><b>3</b><h3>Payment</h3><p>India \u20B9500 by official UPI QR code. United States $1.13, QR code to be added by the owner.</p></div>'
   +'<div class="step"><b>4</b><h3>Application Review</h3><p>Track your application and payment status in My Profile.</p></div></div>';
 }
 function faqHtml(){
   var faqs=[["How do I start?","First create your account, then fill in the application form and choose a job category."],
   ["What work is available?","Simple work categories such as data entry, writing, recording, photo collection, research and translation. Payment and employer details are shown only after verification."],
-  ["What is the registration fee?","India: \u20B9500 INR. United States: $1.13 USD. The official payment QR code will be added by the owner; never pay to any other QR code or account."],
+  ["What is the registration fee?","India: \u20B9500 INR by the official UPI QR code on the Payment page. United States: $1.13 USD, official QR code to be added by the owner. Never pay to any other QR code or account."],
   ["Does registration guarantee a job?","No. "+DISCLOSURE],
   ["What device do I need?","A smartphone is enough for many categories. A laptop helps for typing, spreadsheet and document work."],
   ["How do I track my application?","Log in and open My Profile, then Application Status and Payment."]];
@@ -272,7 +274,7 @@ function vHome(){
   +'<div class="grid"><div class="card"><h3>India Jobs</h3><p>Simple work categories open for applicants in India. Registration fee: \u20B9500 INR.</p><button class="btn small" onclick="go(\'india\')">View India Jobs</button></div>'
   +'<div class="card"><h3>International Jobs</h3><p>Simple work categories open for international applicants. United States registration fee: $1.13 USD.</p><button class="btn small" onclick="go(\'international\')">View International Jobs</button></div></div>'
   +'<div class="card" style="text-align:center;padding:28px"><h2 style="color:var(--navy);margin:0 0 8px">Registration &amp; Payment</h2>'
-  +'<p style="color:var(--muted)">India \u20B9500 INR &nbsp;•&nbsp; United States $1.13 USD<br>Official payment QR codes will be added by the owner. Payment collection is not enabled yet.</p>'
+  +'<p style="color:var(--muted)">India \u20B9500 INR &nbsp;•&nbsp; United States $1.13 USD<br>India: pay by the official UPI QR code on the Payment page. United States QR code will be added by the owner.</p>'
   +'<button class="btn" onclick="go(\'payment\')">Payment Information</button><button class="btn secondary" onclick="go(\'create\')">Create Your Account</button>'
   +'<div class="note" style="text-align:left">'+esc(DISCLOSURE)+'</div></div>'
   +'<h2 class="section">Frequently Asked Questions</h2>'+faqHtml()
@@ -311,18 +313,30 @@ function vRegion(region){
   +'<div class="grid">'+CATS.map(catCard).join("")+'</div>'
   +'<div class="note">'+esc(DISCLOSURE)+'</div></div>';
 }
+function copyUpi(btn){
+  var id="BHARATPE2M0Y0P9O2Z29946@unitype";
+  function done(){btn.textContent="UPI ID Copied";setTimeout(function(){btn.textContent="Copy UPI ID"},2000)}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(id).then(done).catch(function(){toast(id)})}
+  else toast(id);
+}
+function indiaQrHtml(){
+  return '<img class="qrimg" src="/india-upi-qr.webp" alt="Official GLOBAL JOB India UPI QR code — SAHIL KUMAR BAIRWA">'
+  +'<p style="text-align:center;margin:6px 0"><b>SAHIL KUMAR BAIRWA</b><br>Scan with any UPI app and pay \u20B9500</p>'
+  +'<div class="upiid">BHARATPE2M0Y0P9O2Z29946@unitype</div>'
+  +'<p style="text-align:center"><button class="btn small secondary" onclick="copyUpi(this)">Copy UPI ID</button></p>'
+  +'<p>After payment, submit your transaction reference number in My Profile &rarr; Payment. The admin verifies every payment manually; a screenshot alone never approves a payment. Never pay to any other QR code, UPI ID or account.</p>';
+}
 function vPayment(){
   $("app").innerHTML='<div class="wrap"><h2 class="section">Registration &amp; Payment Information</h2>'
   +'<p style="color:var(--muted);line-height:1.65">First create your account, then submit your application form. After that, pay the registration fee for your country using the official QR code and submit your transaction reference number in My Profile &rarr; Payment. The admin verifies every payment manually.</p>'
   +'<div class="grid"><div class="card"><h3>India</h3><div class="fee">\u20B9500 <small style="font-size:16px">INR</small></div>'
-  +'<div class="qrbox">Official UPI QR code<br>to be added by the owner</div>'
-  +'<p>Payment collection is not enabled yet. Never pay to any other QR code, UPI ID or account.</p></div>'
+  +indiaQrHtml()+'</div>'
   +'<div class="card"><h3>United States</h3><div class="fee">$1.13 <small style="font-size:16px">USD</small></div>'
   +'<div class="qrbox">Official Binance dollar QR code<br>to be added by the owner</div>'
-  +'<p>Payment collection is not enabled yet. Never pay to any other QR code or wallet address.</p></div></div>'
+  +'<p>United States payment collection is not enabled yet. Never pay to any other QR code or wallet address.</p></div></div>'
   +'<div class="card"><h3>How Payment Verification Works</h3><ol style="color:var(--muted);line-height:1.8">'
   +'<li>Create your account and submit the application form.</li>'
-  +'<li>Pay using the official QR code for your country (once added by the owner).</li>'
+  +'<li>India: pay \u20B9500 using the official UPI QR code above. United States payment starts after the owner adds the official QR code.</li>'
   +'<li>Submit your transaction reference number in My Profile &rarr; Payment.</li>'
   +'<li>The admin verifies the payment manually. A screenshot alone never approves a payment.</li>'
   +'<li>Track your payment status in your profile.</li></ol>'
@@ -349,7 +363,7 @@ terms:["Terms and Conditions","<h3>About GLOBAL JOB</h3><p>GLOBAL JOB is a simpl
 privacy:["Privacy Policy","<h3>Information We Collect</h3><p>When you register we collect your name, username, email, phone number, country, state, city, preferred language and optional profile photo. Applications and payment reference numbers you submit are also stored.</p><h3>How We Use It</h3><p>Your information is used to manage your account, review applications, verify payments and contact you about your application.</p><h3>Security</h3><p>Passwords are stored only as secure one-way hashes, never in plain text. This website never asks for or stores fingerprint or face data.</p><h3>Sharing</h3><p>Your personal information is not sold. It is shared only where needed to review your application or verify a payment.</p><h3>Your Choices</h3><p>You can update your profile at any time and delete your account from Account Settings.</p>"],
 refund:["Refund Policy","<h3>Registration Fee</h3><p>The registration fee (India \u20B9500 INR, United States $1.13 USD) covers registration and application review. "+DISCLOSURE+"</p><h3>When a Refund May Apply</h3><p>If a payment was made by mistake, made twice for the same registration, or taken without a matching registration record, contact support with your transaction reference number for review.</p><h3>How to Request</h3><p>Send a message through Contact Support with your registered email and transaction reference. Approved refunds are returned through the original payment method where possible.</p>"],
 fee:["Registration Fee Policy","<h3>Fee Amounts</h3><p>India: \u20B9500 INR. United States: $1.13 USD. Fees for other countries apply only after admin configuration and announcement on this website.</p><h3>What the Fee Covers</h3><p>The fee covers account registration and application review. It is not a payment for a guaranteed job. "+DISCLOSURE+"</p><h3>No Hidden Fees</h3><p>GLOBAL JOB does not charge hidden registration or placement fees beyond the fee shown here. Never pay any person or QR code that is not shown on this website.</p>"],
-verification:["Payment Verification Policy","<h3>Official Payment Only</h3><p>Pay only with the official QR code shown on this website for your country. Payment collection starts only after the owner adds the official QR codes.</p><h3>Manual Verification</h3><p>After payment, submit your transaction reference number in My Profile &rarr; Payment. The admin verifies every payment manually against the reference. A screenshot alone never approves a payment.</p><h3>Statuses</h3><p>Payment status can be Pending Verification, Verified, or Rejected. Track it in your profile.</p>"],
+verification:["Payment Verification Policy","<h3>Official Payment Only</h3><p>Pay only with the official QR code shown on this website for your country. India payment is open with the official UPI QR code shown on the Payment page; United States payment starts after the owner adds the official QR code.</p><h3>Manual Verification</h3><p>After payment, submit your transaction reference number in My Profile &rarr; Payment. The admin verifies every payment manually against the reference. A screenshot alone never approves a payment.</p><h3>Statuses</h3><p>Payment status can be Pending Verification, Verified, or Rejected. Track it in your profile.</p>"],
 application:["Job Application Policy","<h3>How to Apply</h3><p>Create your account first, then submit the application form for one job category with your experience, equipment and message.</p><h3>Review Process</h3><p>"+DISCLOSURE+" Application statuses include Pending, Under Review, Approved, Rejected, Work Assigned, Work Submitted, Work Completed and Payment Processed.</p><h3>Eligibility</h3><p>English reading and basic communication are required. No degree or prior experience is mandatory for basic categories. Provide correct information; false details can lead to rejection.</p>"]};
 function vPolicy(key){var pol=POLICIES[key]||POLICIES.terms;
   $("app").innerHTML='<div class="wrap"><div class="policy"><h2 class="section">'+pol[0]+'</h2>'+pol[1]
@@ -467,8 +481,8 @@ async function tabPayment(){
   try{mine=(await api("/api/my/payments")).payments}catch(e){}
   var rows=mine.map(function(p){return '<tr><td>#'+p.id+'</td><td>'+esc(p.plan)+'</td><td>'+esc(p.amount_label)+'</td><td>'+esc(p.reference)+'</td><td>'+pill(p.status)+'</td><td>'+esc((p.created_at||"").slice(0,10))+'</td></tr>'}).join("");
   $("tabBody").innerHTML='<div class="grid">'
-  +'<div class="card"><h3>India — INR 500</h3><p>Official UPI QR code: to be added by the owner.</p></div>'
-  +'<div class="card"><h3>United States — USD 1.13</h3><p>Official Binance dollar QR code: to be added by the owner.</p></div></div>'
+  +'<div class="card"><h3>India — INR 500</h3>'+indiaQrHtml()+'</div>'
+  +'<div class="card"><h3>United States — USD 1.13</h3><p>Official Binance dollar QR code: to be added by the owner. United States payment collection is not enabled yet.</p></div></div>'
   +'<div class="card"><h3>Submit Payment Reference</h3>'
   +'<p>After paying with the official QR code, enter your transaction reference number here. The admin verifies every payment manually; a screenshot alone never approves a payment.</p>'
   +'<form id="f"><div class="row"><div><label>Country / Plan</label><select name="plan"><option value="india">India — INR 500</option><option value="usa">United States — USD 1.13</option></select></div>'
